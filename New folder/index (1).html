@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Innocent or Imposter</title>
+  <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
+  <style>
+    body {
+      background: #111;
+      color: white;
+      font-family: Arial, sans-serif;
+      text-align: center;
+      padding: 40px;
+    }
+    input, button, select {
+      padding: 10px;
+      margin: 8px;
+      font-size: 16px;
+    }
+    .hidden { display: none; }
+    #word { font-size: 28px; margin-top: 20px; }
+  </style>
+</head>
+<body>
+
+<h1>Innocent or Imposter</h1>
+
+<div id="menu">
+  <h2>Enter Your Name</h2>
+  <input id="nameInput" placeholder="Your name" /><br>
+  <button onclick="createLobby()">Create Lobby</button><br><br>
+  <input id="lobbyInput" placeholder="Lobby Code" />
+  <button onclick="joinLobby()">Join Lobby</button>
+</div>
+
+<div id="host" class="hidden">
+  <h2>Lobby</h2>
+  <p>Lobby Code: <strong><span id="lobbyCode"></span></strong></p>
+  <p id="status">Waiting for second player...</p>
+
+  <select id="category">
+    <option value="pop">Pop Culture</option>
+    <option value="food">Food</option>
+    <option value="animals">Animals</option>
+  </select><br>
+  <button onclick="startGame()">Start Game</button>
+</div>
+
+<div id="player" class="hidden">
+  <h2 id="role"></h2>
+  <div id="word"></div>
+</div>
+
+<script>
+  // 🔴 REPLACE WITH YOUR OWN FIREBASE CONFIG
+  const firebaseConfig = {
+    apiKey: "YOUR_API_KEY",
+    authDomain: "YOUR_PROJECT.firebaseapp.com",
+    databaseURL: "https://YOUR_PROJECT.firebaseio.com",
+    projectId: "YOUR_PROJECT",
+    storageBucket: "YOUR_PROJECT.appspot.com",
+    messagingSenderId: "SENDER_ID",
+    appId: "APP_ID"
+  };
+
+  firebase.initializeApp(firebaseConfig);
+  const db = firebase.database();
+
+  let lobbyId = "";
+  let isHost = false;
+  let playerName = "";
+
+  const words = {
+    pop: ["Batman", "Taylor Swift", "Netflix"],
+    food: ["Pizza", "Sushi", "Burger"],
+    animals: ["Elephant", "Shark", "Eagle"]
+  };
+
+  const codeWords = ["Famous", "Common", "Related", "Popular"];
+
+  function generateCode() {
+    return Math.random().toString(36).substring(2, 7).toUpperCase();
+  }
+
+  function createLobby() {
+    playerName = document.getElementById("nameInput").value.trim();
+    if (!playerName) return alert("Enter a name");
+
+    lobbyId = generateCode();
+    isHost = true;
+
+    document.getElementById("menu").classList.add("hidden");
+    document.getElementById("host").classList.remove("hidden");
+    document.getElementById("lobbyCode").textContent = lobbyId;
+
+    db.ref("lobbies/" + lobbyId).set({
+      host: playerName,
+      players: { host: playerName }
+    });
+
+    db.ref("lobbies/" + lobbyId + "/players").on("value", snap => {
+      if (snap.val()?.guest) {
+        document.getElementById("status").textContent =
+          snap.val().guest + " joined the lobby";
+      }
+    });
+  }
+
+  function joinLobby() {
+    playerName = document.getElementById("nameInput").value.trim();
+    if (!playerName) return alert("Enter a name");
+
+    lobbyId = document.getElementById("lobbyInput").value.toUpperCase();
+    const ref = db.ref("lobbies/" + lobbyId);
+
+    ref.once("value", snap => {
+      if (!snap.exists()) return alert("Lobby not found");
+
+      document.getElementById("menu").classList.add("hidden");
+      document.getElementById("player").classList.remove("hidden");
+
+      ref.child("players/guest").set(playerName);
+
+      ref.child("game").on("value", snap => {
+        if (snap.exists()) showRole(snap.val());
+      });
+    });
+  }
+
+  function startGame() {
+    const category = document.getElementById("category").value;
+    const word = words[category][Math.floor(Math.random() * words[category].length)];
+    const imposter = Math.random() < 0.5;
+
+    db.ref("lobbies/" + lobbyId + "/game").set({
+      category,
+      word,
+      imposter
+    });
+  }
+
+  function showRole(data) {
+    if (isHost) {
+      document.getElementById("role").textContent = "You are the Designated Innocent";
+      document.getElementById("word").textContent = data.word;
+    } else {
+      if (data.imposter) {
+        document.getElementById("role").textContent = "You are the Imposter";
+        document.getElementById("word").textContent =
+          "Code Words: " + codeWords.join(", ");
+      } else {
+        document.getElementById("role").textContent = "You are Innocent";
+        document.getElementById("word").textContent = data.word;
+      }
+    }
+  }
+</script>
+
+</body>
+</html>
